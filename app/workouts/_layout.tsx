@@ -13,7 +13,8 @@ export default function WorkoutsLayout() {
         contentStyle: { backgroundColor: UI.bg },
       }}
     >
-      <Stack.Screen name="session" options={{ title: 'Allenamento' }} />
+      {/* one screen per workout: warm-up -> workout replace must mount a fresh session, not reuse the warm-up's state */}
+      <Stack.Screen name="session" options={{ title: 'Allenamento' }} getId={({ params }) => (params as { workoutId?: string } | undefined)?.workoutId} />
     </Stack>
   );
 }

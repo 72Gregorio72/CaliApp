@@ -1,10 +1,12 @@
+import { BandPicker } from '@/components/BandPicker';
 import { DragList } from '@/components/DragList';
 import { ExercisePicker } from '@/components/ExercisePicker';
-import { Button, Card, Field, IconButton, Screen, Section, Sheet, Txt, onInk } from '@/components/ui/kit';
+import { Button, Card, Field, IconButton, Row, Screen, Section, Sheet, Txt, onInk } from '@/components/ui/kit';
 import { UI, themed } from '@/constants/theme';
 import { useCustomTheme } from '@/context/CustomThemeContext';
-import type { Exercise, Workout } from '@/context/WorkoutContext';
+import { useWorkouts, type Exercise, type Workout } from '@/context/WorkoutContext';
 import { blockLabel, groupAt, groupsOf, normalizeBlocks, type Block } from '@/lib/blocks';
+import { assistOf, type Bands } from '@/lib/stats';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Clipboard from 'expo-clipboard';
 import { useState } from 'react';
@@ -19,7 +21,9 @@ type DraftExercise = {
   restSeconds: string;
   durationEnabled?: boolean;
   durationSeconds?: string;
+  bands?: Bands;
   description?: string;
+  tag?: string;
   superset?: boolean; // linked to the next exercise: same block
   block?: Block; // only read on the first exercise of a block
   maxWeight?: string; // legacy, carried through untouched
@@ -33,21 +37,36 @@ const BLOCK_HELP = {
 
 type WorkoutInput = Omit<Workout, 'id' | 'createdAt'>;
 
-const PROMPT_AI = `Analizza questa foto di una scheda di allenamento. Estrai il titolo dell'allenamento e l'elenco degli esercizi con serie, ripetizioni, recupero ed eventuali note.
+/** Regole sui campi di un esercizio: condivise dal prompt dell'allenamento e da quello della scheda. */
+export const AI_EXERCISE_RULES = `Ogni esercizio ha questi campi (ometti quelli che non servono):
+- "name": SOLO il nome dell'esercizio, pulito. Mai assistenze, elastici, serie o note nel nome (es. "Trazioni con elastico rosso" -> name "Trazioni" + bands).
+- "sets", "reps", "restSeconds": numeri interi. Il recupero è sempre in secondi (es. "1'30" -> 90).
+- "durationSeconds": solo per esercizi a tempo (es. plank 30", hold 20"), in secondi; in quel caso "reps" vale 1.
+- "bands": assistenza con elastici, array [micro, medie, grandi] = quanti elastici di ogni misura (da 0 a 3). Micro = leggero/sottile, media = intermedio, grande = spesso/forte. Es. "elastico medio" -> [0, 1, 0]; "1 grande + 1 micro" -> [1, 0, 1]. Se c'è un elastico ma non si capisce la misura usa [0, 1, 0]. Ometti se non c'è assistenza.
+- "supersetWithNext": true se l'esercizio si fa in superserie/circuito con il SUCCESSIVO (collega in catena tutti gli esercizi del gruppo tranne l'ultimo). Il recupero del gruppo va sull'ultimo esercizio.
+- "block": solo sul PRIMO esercizio di un EMOM o AMRAP: {"type": "emom" | "amrap", "minutes": durata totale}. Gli esercizi dell'EMOM/AMRAP vanno collegati con "supersetWithNext" come una superserie. Per un EMOM "sets" si calcola da solo dai minuti; per un AMRAP "sets" sono i giri da puntare.
+- "description": note, tecnica, tempo di esecuzione (es. 3-1-1), RPE: tutto ciò che non sta negli altri campi.`;
+
+const AI_EXERCISE_EXAMPLE = `[
+    { "name": "Trazioni", "sets": 4, "reps": 6, "restSeconds": 120, "bands": [0, 1, 0], "description": "Fase negativa lenta" },
+    { "name": "Dip", "sets": 3, "reps": 10, "restSeconds": 0, "supersetWithNext": true },
+    { "name": "Push up", "sets": 3, "reps": 15, "restSeconds": 90 },
+    { "name": "Burpees", "sets": 10, "reps": 8, "restSeconds": 0, "supersetWithNext": true, "block": { "type": "emom", "minutes": 10 } },
+    { "name": "Plank", "sets": 5, "reps": 1, "restSeconds": 0, "durationSeconds": 30 }
+  ]`;
+
+const PROMPT_AI = `Analizza questa scheda di allenamento (foto, PDF o testo). Estrai il titolo dell'allenamento e l'elenco degli esercizi nell'ordine in cui vanno svolti.
+${AI_EXERCISE_RULES}
+
 Restituisci ESCLUSIVAMENTE un JSON valido con questa struttura (senza altri testi o spiegazioni):
 
 {
   "title": "Nome Allenamento",
-  "exercises": [
-    {
-      "name": "Nome Esercizio",
-      "sets": 4,
-      "reps": 10,
-      "restSeconds": 90,
-      "description": "Eventuale nota o tecnica"
-    }
-  ]
+  "exercises": ${AI_EXERCISE_EXAMPLE}
 }`;
+
+/** Esempio di esercizi per il prompt della scheda, indentato un livello in più. */
+export const AI_EXERCISE_EXAMPLE_NESTED = AI_EXERCISE_EXAMPLE.replace(/\n/g, '\n    ');
 
 /** JSON incollato dall'AI: toglie eventuali ``` e fa il parse. */
 export const parseAiJson = (raw: string) => {
@@ -56,20 +75,35 @@ export const parseAiJson = (raw: string) => {
   return JSON.parse(text);
 };
 
+const aiBands = (b: unknown): Bands | undefined => {
+  if (!Array.isArray(b) || b.length !== 3) return undefined;
+  const v = b.map(n => Math.min(3, Math.max(0, Math.round(Number(n) || 0)))) as Bands;
+  return assistOf(v) ? v : undefined;
+};
+
+const aiBlock = (b: any): Block | undefined =>
+  (b?.type === 'emom' || b?.type === 'amrap') && Number(b.minutes) > 0 ? { type: b.type, minutes: Math.round(Number(b.minutes)) } : undefined;
+
 /** Esercizi dal JSON dell'AI, con default per i campi mancanti. */
 export const aiExercises = (list: any[]): Exercise[] =>
-  list.map((ex, idx) => {
+  normalizeBlocks(list.map((ex, idx) => {
     if (!ex?.name) throw new Error(`L'esercizio al posto ${idx + 1} deve avere un nome.`);
+    const bands = aiBands(ex.bands);
+    const block = aiBlock(ex.block);
     return {
       id: newId(idx),
-      name: String(ex.name),
+      name: String(ex.name).trim(),
       sets: Number(ex.sets) || 3,
       reps: Number(ex.reps) || 10,
-      restSeconds: Number(ex.restSeconds) || 60,
+      restSeconds: Number(ex.restSeconds) >= 0 ? Number(ex.restSeconds) : 60, // 0 is valid: superset members rest at the end of the round
       ...(Number(ex.durationSeconds) > 0 ? { durationSeconds: Number(ex.durationSeconds) } : {}),
+      ...(bands ? { bands } : {}),
       ...(ex.description ? { description: String(ex.description) } : {}),
+      // the last exercise has nothing to link to: a stray flag would chain whatever gets added after it
+      ...(ex.supersetWithNext === true && idx < list.length - 1 ? { supersetWithNext: true } : {}),
+      ...(block ? { block } : {}),
     };
-  });
+  }));
 
 /** 90 -> "1:30" */
 const fmtRest = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -95,7 +129,9 @@ const toDraftEx = (ex: Exercise): DraftExercise => ({
     restSeconds: fmtRest(ex.restSeconds),
     durationEnabled: !!ex.durationSeconds,
     durationSeconds: ex.durationSeconds ? String(ex.durationSeconds) : '',
+    bands: ex.bands,
     description: ex.description ?? '',
+    tag: ex.tag ?? '',
     superset: !!ex.supersetWithNext,
     block: ex.block,
     maxWeight: ex.maxWeight,
@@ -106,15 +142,22 @@ export function WorkoutForm({
   screenTitle,
   initial,
   allowImport,
+  kind,
   onSubmit,
 }: {
   screenTitle: string;
   initial?: Workout;
   allowImport?: boolean;
+  kind?: 'warmup'; // new workout only: an edited one keeps initial.kind
   onSubmit: (w: WorkoutInput) => void;
 }) {
   const { primaryColor } = useCustomTheme();
-  const [title, setTitle] = useState(initial?.title ?? 'Allenamento Personalizzato');
+  const { workouts } = useWorkouts();
+  const isWarmup = (initial?.kind ?? kind) === 'warmup';
+  const warmups = workouts.filter(w => w.kind === 'warmup');
+  const [warmupId, setWarmupId] = useState(initial?.warmupId);
+  const [warmupOpen, setWarmupOpen] = useState(false);
+  const [title, setTitle] = useState(initial?.title ?? (isWarmup ? 'Riscaldamento' : 'Allenamento Personalizzato'));
   const [exercises, setExercises] = useState<DraftExercise[]>(() => toDraft(initial));
   const [expanded, setExpanded] = useState<string | null>(null);
   const [importOpen, setImportOpen] = useState(false);
@@ -158,7 +201,7 @@ export function WorkoutForm({
       return next;
     });
 
-  const update = (id: string, field: keyof DraftExercise, value: string | boolean) =>
+  const update = (id: string, field: keyof DraftExercise, value: string | boolean | Bands) =>
     setExercises(prev => prev.map(e => (e.id === id ? { ...e, [field]: value } : e)));
 
   const addExercise = () => {
@@ -197,7 +240,9 @@ export function WorkoutForm({
         reps: Number(e.reps) || 0,
         restSeconds: parseRest(e.restSeconds),
         ...(e.durationEnabled && Number(e.durationSeconds) > 0 ? { durationSeconds: Number(e.durationSeconds) } : {}),
+        ...(assistOf(e.bands) ? { bands: e.bands } : {}),
         ...(e.description && e.description.trim().length > 0 ? { description: e.description.trim() } : {}),
+        ...(e.tag?.trim() ? { tag: e.tag.trim() } : {}),
         ...(e.superset ? { supersetWithNext: true } : {}),
         ...(e.block ? { block: e.block } : {}),
         ...(e.maxWeight ? { maxWeight: e.maxWeight } : {}),
@@ -208,7 +253,8 @@ export function WorkoutForm({
       Alert.alert('Nessun esercizio', 'Aggiungi almeno un esercizio');
       return;
     }
-    onSubmit({ title: title.trim(), exercises: final });
+    // warmupId always present on a workout: updateWorkout merges, so an absent key would not clear it
+    onSubmit({ title: title.trim(), exercises: final, ...(isWarmup ? { kind: 'warmup' as const } : { warmupId }) });
   };
 
   const copyPrompt = async () => {
@@ -242,7 +288,7 @@ export function WorkoutForm({
   };
 
   return (
-    <Screen title={screenTitle} footer={<Button title="Salva allenamento" icon="checkmark" onPress={save} />}>
+    <Screen title={screenTitle} footer={<Button title={isWarmup ? 'Salva riscaldamento' : 'Salva allenamento'} icon="checkmark" onPress={save} />}>
       <Stack.Screen
         options={{
           headerRight: () => (
@@ -252,7 +298,17 @@ export function WorkoutForm({
           ),
         }}
       />
-      <Field label="Nome allenamento" value={title} onChangeText={setTitle} placeholder="Es. Push Day" style={styles.titleInput} />
+      <Field label={isWarmup ? 'Nome riscaldamento' : 'Nome allenamento'} value={title} onChangeText={setTitle} placeholder={isWarmup ? 'Es. Mobilità spalle' : 'Es. Push Day'} style={styles.titleInput} />
+
+      {isWarmup ? null : (
+        <Row
+          icon="flame-outline"
+          title="Riscaldamento"
+          subtitle={warmups.find(w => w.id === warmupId)?.title ?? 'Nessuno'}
+          onPress={() => setWarmupOpen(true)}
+          right={<Ionicons name="chevron-forward" size={20} color={UI.subtle} />}
+        />
+      )}
 
       {allowImport ? (
         <Card onPress={() => setImportOpen(true)} style={styles.importCard}>
@@ -337,7 +393,10 @@ export function WorkoutForm({
                   {ex.durationEnabled ? (
                     <Field label="Durata (secondi)" keyboardType="number-pad" value={ex.durationSeconds ?? ''} onChangeText={t => update(ex.id, 'durationSeconds', t)} />
                   ) : null}
+                  <Txt v="body">Assistenza elastici (opzionale)</Txt>
+                  <BandPicker value={ex.bands} onChange={b => update(ex.id, 'bands', b)} />
                   <Field label="Note (opzionale)" placeholder="Tecnica, carico, dettagli…" value={ex.description ?? ''} onChangeText={t => update(ex.id, 'description', t)} multiline />
+                  <Field label="Tag (opzionale)" placeholder="es. trazioni: diventa #trazioni su Telegram" value={ex.tag ?? ''} onChangeText={t => update(ex.id, 'tag', t)} autoCapitalize="none" autoCorrect={false} />
                   <Pressable onPress={() => openBlock(head.id)} style={styles.switchRow} accessibilityRole="button">
                     <Txt v="body">Modalità blocco</Txt>
                     <Txt v="label">{inBlock ? blockLabel(g) : 'Normale'} ›</Txt>
@@ -379,9 +438,27 @@ export function WorkoutForm({
         visible={picker !== null}
         title={picker?.replace ? 'Sostituisci esercizio' : 'Aggiungi esercizio esistente'}
         inUse={exercises.map(e => e.id)}
+        warmup={isWarmup}
         onPick={pickExisting}
         onClose={() => setPicker(null)}
       />
+
+      <Sheet visible={warmupOpen} onClose={() => setWarmupOpen(false)} title="Riscaldamento">
+        {[{ id: undefined, title: 'Nessuno', exercises: null }, ...warmups].map(w => (
+          <Row
+            key={w.id ?? 'none'}
+            icon={w.id ? 'flame-outline' : 'close-circle-outline'}
+            title={w.title}
+            subtitle={w.exercises ? `${w.exercises.length} esercizi` : undefined}
+            onPress={() => {
+              setWarmupId(w.id);
+              setWarmupOpen(false);
+            }}
+            right={warmupId === w.id ? <Ionicons name="checkmark-circle" size={24} color={primaryColor} /> : <View />}
+          />
+        ))}
+        {warmups.length === 0 ? <Txt v="muted">Crea un riscaldamento dalla tab Allenamenti, sezione Riscaldamenti.</Txt> : null}
+      </Sheet>
 
       <Sheet visible={blockFor !== null} onClose={() => setBlockFor(null)} title="Modalità blocco">
         <Txt v="muted">{blockSize > 1 ? `Vale per i ${blockSize} esercizi collegati.` : 'Vale per questo esercizio. Collegane altri per fare un blocco di più esercizi.'}</Txt>
@@ -411,7 +488,7 @@ export function WorkoutForm({
 
       <Sheet visible={importOpen} onClose={() => setImportOpen(false)} title="Importa con l'AI">
         <Txt v="muted">
-          {'1. Copia il prompt.\n2. Invialo a ChatGPT/Gemini insieme alla foto della scheda.\n3. Incolla qui sotto il JSON che ti restituisce.'}
+          {'1. Copia il prompt.\n2. Invialo a ChatGPT/Gemini insieme alla foto o al PDF della scheda.\n3. Incolla qui sotto il JSON che ti restituisce.'}
         </Txt>
         <Button title="Copia prompt" icon="copy-outline" variant="secondary" onPress={copyPrompt} />
         <Field

@@ -1,5 +1,5 @@
 import { Button, Card, Field, Row, Screen, Section, Sheet, Txt, onColor, onInk, todayIndex } from '@/components/ui/kit';
-import { aiExercises, parseAiJson } from '@/components/WorkoutForm';
+import { AI_EXERCISE_EXAMPLE_NESTED, AI_EXERCISE_RULES, aiExercises, parseAiJson } from '@/components/WorkoutForm';
 import { UI, themed } from '@/constants/theme';
 import { useCustomTheme } from '@/context/CustomThemeContext';
 import { WEEK_DAYS, type WeeklyPlan } from '@/context/WeeklyPlanContext';
@@ -12,8 +12,10 @@ import { Alert, StyleSheet, View } from 'react-native';
 
 type PlanInput = Omit<WeeklyPlan, 'id' | 'createdAt'>;
 
-const PROMPT_AI = `Analizza questa foto di una scheda di allenamento settimanale. Per ogni giornata di allenamento estrai il giorno della settimana in cui va svolta, il titolo e l'elenco degli esercizi con serie, ripetizioni, recupero ed eventuali note.
+const PROMPT_AI = `Analizza questa scheda di allenamento settimanale (foto, PDF o testo). Per ogni giornata di allenamento estrai il giorno della settimana in cui va svolta, il titolo e l'elenco degli esercizi nell'ordine in cui vanno svolti.
 Se la scheda non indica i giorni, distribuisci le giornate nella settimana lasciando giorni di riposo in mezzo.
+${AI_EXERCISE_RULES}
+
 Restituisci ESCLUSIVAMENTE un JSON valido con questa struttura (senza altri testi o spiegazioni):
 
 {
@@ -22,15 +24,7 @@ Restituisci ESCLUSIVAMENTE un JSON valido con questa struttura (senza altri test
     {
       "day": "Lunedì",
       "title": "Nome Allenamento",
-      "exercises": [
-        {
-          "name": "Nome Esercizio",
-          "sets": 4,
-          "reps": 10,
-          "restSeconds": 90,
-          "description": "Eventuale nota o tecnica"
-        }
-      ]
+      "exercises": ${AI_EXERCISE_EXAMPLE_NESTED}
     }
   ]
 }
@@ -49,6 +43,7 @@ export function PlanForm({ screenTitle, initial, onSubmit }: { screenTitle: stri
   const [importOpen, setImportOpen] = useState(false);
   const [importText, setImportText] = useState('');
   const today = todayIndex();
+  const choices = workouts.filter(w => w.kind !== 'warmup'); // a warm-up runs with its workout, never on its own day
 
   const title = (id: string | null) => (id ? workouts.find(w => w.id === id)?.title ?? 'Allenamento eliminato' : 'Riposo');
 
@@ -137,7 +132,7 @@ export function PlanForm({ screenTitle, initial, onSubmit }: { screenTitle: stri
 
       <Sheet visible={picking !== null} onClose={() => setPicking(null)} title={picking !== null ? days[picking].day : ''}>
         <Row icon="bed-outline" title="Riposo" onPress={() => pick(null)} right={current === null ? <Ionicons name="checkmark-circle" size={24} color={primaryColor} /> : <View />} />
-        {workouts.map(w => (
+        {choices.map(w => (
           <Row
             key={w.id}
             icon="barbell-outline"
@@ -147,7 +142,7 @@ export function PlanForm({ screenTitle, initial, onSubmit }: { screenTitle: stri
             right={current === w.id ? <Ionicons name="checkmark-circle" size={24} color={primaryColor} /> : <View />}
           />
         ))}
-        {workouts.length === 0 ? (
+        {choices.length === 0 ? (
           <>
             <Txt v="muted">Non hai ancora allenamenti da assegnare.</Txt>
             <Button
@@ -165,7 +160,7 @@ export function PlanForm({ screenTitle, initial, onSubmit }: { screenTitle: stri
 
       <Sheet visible={importOpen} onClose={() => setImportOpen(false)} title="Importa scheda con l'AI">
         <Txt v="muted">
-          {"1. Copia il prompt.\n2. Invialo a ChatGPT/Gemini insieme alla foto della scheda.\n3. Incolla qui sotto il JSON: ogni giornata diventa un allenamento assegnato al suo giorno."}
+          {"1. Copia il prompt.\n2. Invialo a ChatGPT/Gemini insieme alla foto o al PDF della scheda.\n3. Incolla qui sotto il JSON: ogni giornata diventa un allenamento assegnato al suo giorno."}
         </Txt>
         <Button title="Copia prompt" icon="copy-outline" variant="secondary" onPress={copyPrompt} />
         <Field

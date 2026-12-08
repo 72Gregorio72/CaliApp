@@ -4,7 +4,7 @@ import { Button, Card, Delta, Empty, IconButton, Pill, Screen, Txt } from '@/com
 import { UI, themed } from '@/constants/theme';
 import { useHistory } from '@/context/HistoryContext';
 import { useWeeklyPlans } from '@/context/WeeklyPlanContext';
-import { dayKey, fmtSets, lastFor, unitOf, type LoggedExercise, type SessionLog } from '@/lib/stats';
+import { dayKey, entryAssist, fmtSets, lastFor, unitOf, type LoggedExercise, type SessionLog } from '@/lib/stats';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
@@ -73,7 +73,7 @@ export default function DayHistoryScreen() {
                     <Txt numberOfLines={1} style={{ fontWeight: '600' }}>{e.name}</Txt>
                     <View style={styles.pills}>
                       <Txt v="muted">{`${e.setsDone} serie × ${e.reps || 'max'}${e.weightKg ? ` · ${fmtSets(e)}` : ''}`}</Txt>
-                      {e.weightKg ? <Delta from={comparable} to={e.weightKg} unit={unit} /> : null}
+                      {e.weightKg ? <Delta from={comparable} to={e.weightKg} unit={unit} assist={prev ? entryAssist(e) - entryAssist(prev) : 0} /> : null}
                     </View>
                   </View>
                   {e.weightKg ? <Ionicons name="stats-chart-outline" size={18} color={UI.subtle} /> : null}

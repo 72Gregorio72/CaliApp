@@ -2,7 +2,8 @@
 import type * as NotificationsT from 'expo-notifications';
 import { isRunningInExpoGo } from 'expo';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
-import { Platform } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Alert, Platform } from 'react-native';
 
 // no-op in Expo Go (there the channel call throws a native NullPointerException on Android) and in dev builds made before it was added
 // isRunningInExpoGo too: executionEnvironment alone missed Expo Go on recent SDKs
@@ -43,7 +44,21 @@ export const setupRestNotifications = () =>
       });
     }
     await Notifications.requestPermissionsAsync();
+    await askExactAlarm(Notifications);
   });
+
+const EXACT_ASKED_KEY = '@gym_app_exact_alarm_asked';
+// Android 12+: without exact alarms the rest notification can arrive minutes late. Android 14+ denies it by default
+// and only a system settings page can grant it, so explain and ask once.
+const askExactAlarm = async (Notifications: typeof NotificationsT) => {
+  if (Platform.OS !== 'android' || (await Notifications.getExactAlarmPermissionsAsync()).granted) return;
+  if (await AsyncStorage.getItem(EXACT_ASKED_KEY)) return;
+  await AsyncStorage.setItem(EXACT_ASKED_KEY, '1');
+  Alert.alert('Allarme di fine recupero', "Per farlo suonare puntuale anche ad app chiusa, consenti \"Sveglie e promemoria\" nella prossima schermata.", [
+    { text: 'Non ora', style: 'cancel' },
+    { text: 'Consenti', onPress: () => Notifications.requestExactAlarmPermissionsAsync().catch(e => console.error('Permesso sveglie:', e)) },
+  ]);
+};
 
 const cancel = async (Notifications: typeof NotificationsT) => {
   if (!scheduled) return;

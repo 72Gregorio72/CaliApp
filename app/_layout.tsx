@@ -12,22 +12,32 @@ import { CustomThemeProvider, useCustomTheme } from '@/context/CustomThemeContex
 import { HistoryProvider } from '@/context/HistoryContext';
 import { ReloadDataContext, unifyExercises } from '@/lib/backup';
 import { syncReminders } from '@/lib/notifications';
-import { StyleSheet, View } from 'react-native';
+import { AppState, Appearance, Platform, StyleSheet, View } from 'react-native';
+import * as NavigationBar from 'expo-navigation-bar';
+import { autoBackup } from '@/lib/googleDrive';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 export const unstable_settings = {
   anchor: '(tabs)',
 };
 
-/** Light/dark: UI is swapped in place (constants/theme), so the `key` remounts every screen to re-read it. */
+/**
+ * Light/dark: UI is swapped in place (constants/theme), so the `key` remounts every screen to re-read it.
+ * Same for kg/lbs (module-level in lib/stats). The navigation state survives the remount, so Impostazioni stays open.
+ */
 function Themed({ children }: { children: ReactNode }) {
-  const { darkMode } = useCustomTheme();
+  const { darkMode, theme, lbs } = useCustomTheme();
   const base = darkMode ? DarkTheme : DefaultTheme;
   useEffect(() => {
     SystemUI.setBackgroundColorAsync(UI.bg).catch(() => {});
-  }, [darkMode]);
+    // keyboard, system dialogs and useColorScheme follow the in-app choice, not the phone's theme (app.json is "automatic")
+    Appearance.setColorScheme(darkMode ? 'dark' : 'light');
+    // nav bar buttons follow the in-app theme (light buttons on dark bg)
+    if (Platform.OS === 'android') NavigationBar.setStyle(darkMode ? 'dark' : 'light');
+  }, [darkMode, theme]);
   return (
-    <View key={darkMode ? 'dark' : 'light'} style={{ flex: 1, backgroundColor: UI.bg }}>
+    <View key={`${theme}-${lbs ? 'lbs' : 'kg'}`} style={{ flex: 1, backgroundColor: UI.bg }}>
+      {/* edge-to-edge: the app bg runs under the transparent nav bar; screens pad the bottom inset themselves (tab bar, kit Screen, session footer) */}
       <ThemeProvider value={{ ...base, colors: { ...base.colors, background: UI.bg, card: UI.bg, text: UI.text, border: UI.border } }}>
         {children}
       </ThemeProvider>
@@ -52,7 +62,20 @@ function ReminderSync() {
   return null;
 }
 
+const header = (title: string) => ({ title, headerStyle: { backgroundColor: UI.bg }, headerTintColor: UI.text, headerTitleStyle: { color: UI.text }, headerTitleAlign: 'center' as const, headerShadowVisible: false });
+
+/** Backs up to Google Drive whenever the app leaves the screen (no-op if not connected or nothing changed). */
+function useAutoBackup() {
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', s => {
+      if (s === 'background') autoBackup().catch(e => console.warn('Backup automatico:', e?.message));
+    });
+    return () => sub.remove();
+  }, []);
+}
+
 export default function RootLayout() {
+  useAutoBackup();
   // bumping the key remounts the data providers, which reload from storage (used after a backup restore)
   const [epoch, setEpoch] = useState(0);
   const reload = useCallback(() => setEpoch(e => e + 1), []);
@@ -78,6 +101,12 @@ export default function RootLayout() {
                 <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'Modal' }} />
                 <Stack.Screen name="workouts" options={{ headerShown: false }} />
                 <Stack.Screen name="weekly-plans" options={{ headerShown: false }} />
+                {/* function, not object: RootLayout doesn't re-render on theme change, so an object would keep the old colors */}
+                <Stack.Screen name="settings" options={() => header('Impostazioni')} />
+                <Stack.Screen name="themes" options={() => header('Temi')} />
+                <Stack.Screen name="backup" options={() => header('Backup dati')} />
+                <Stack.Screen name="google-drive" options={() => header('Google Drive')} />
+                <Stack.Screen name="telegram" options={() => header('Telegram')} />
               </Stack>
               </HistoryProvider>
             </WeeklyPlanProvider>

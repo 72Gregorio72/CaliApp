@@ -1,4 +1,5 @@
 import type { Block } from '@/lib/blocks';
+import type { Bands } from '@/lib/stats';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useContext, useEffect, useState } from 'react';
 
@@ -9,7 +10,9 @@ export type Exercise = {
   reps: number;
   restSeconds: number;
   durationSeconds?: number;
+  bands?: Bands; // assistenza consigliata: elastici [micro, medie, grandi]
   description?: string;
+  tag?: string; // stable name for the Telegram hashtag, so renaming the exercise keeps its videos together
   maxWeight?: string; // legacy: peso in testo libero, ora i pesi stanno nello storico (HistoryContext)
   supersetWithNext?: boolean; // eseguito in superserie con l'esercizio successivo
   block?: Block; // sul primo esercizio di un blocco: EMOM o AMRAP (vedi lib/blocks)
@@ -20,6 +23,8 @@ export type Workout = {
   title: string;
   exercises: Exercise[];
   createdAt: string;
+  kind?: 'warmup'; // a warm-up: listed apart, its exercises are kept out of the workout exercise search
+  warmupId?: string; // warm-up done before this workout
 };
 
 type WorkoutContextType = {
@@ -108,7 +113,8 @@ export function WorkoutProvider({ children }: { children: React.ReactNode }) {
   };
 
   const deleteWorkout = async (id: string) => {
-    setWorkouts(prev => prev.filter(w => w.id !== id));
+    // a deleted warm-up is unlinked from the workouts that used it
+    setWorkouts(prev => prev.filter(w => w.id !== id).map(w => (w.warmupId === id ? { ...w, warmupId: undefined } : w)));
   };
 
   const updateWorkout = async (id: string, workout: Omit<Workout, 'id' | 'createdAt'>) => {

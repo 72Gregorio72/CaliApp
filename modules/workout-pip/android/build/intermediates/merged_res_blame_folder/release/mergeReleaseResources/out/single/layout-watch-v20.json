@@ -1,0 +1,10 @@
+[
+    {
+        "merged": "expo.modules.workoutpip.workout-pip-release-27:/layout-watch-v20/abc_alert_dialog_button_bar_material.xml",
+        "source": "expo.modules.workoutpip.workout-pip-appcompat-1.7.0-0:/layout-watch-v20/abc_alert_dialog_button_bar_material.xml"
+    },
+    {
+        "merged": "expo.modules.workoutpip.workout-pip-release-27:/layout-watch-v20/abc_alert_dialog_title_material.xml",
+        "source": "expo.modules.workoutpip.workout-pip-appcompat-1.7.0-0:/layout-watch-v20/abc_alert_dialog_title_material.xml"
+    }
+]

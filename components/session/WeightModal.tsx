@@ -1,6 +1,6 @@
 import { ThemedText } from '@/components/themed-text';
 import { UI, themed } from '@/constants/theme';
-import { UNITS, parseKg, type Unit } from '@/lib/stats';
+import { UNITS, fromUnit, isLbs, parseKg, toUnit, type Unit } from '@/lib/stats';
 import React from 'react';
 import { Alert, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
@@ -24,18 +24,26 @@ export function WeightModal({ visible, title, value, unit, fixedUnit, info, onSa
 }) {
   const [text, setText] = React.useState('');
   const [u, setU] = React.useState<Unit>(unit);
-  React.useEffect(() => {
-    if (!visible) return;
-    setText(value ? String(value).replace('.', ',') : '');
-    setU(unit);
-  }, [visible, value, unit]);
+  // reset while rendering (not in an effect) when it opens or its inputs change: React's "adjust state on prop change" pattern
+  const key = visible ? `${value}|${unit}` : null;
+  const [prevKey, setPrevKey] = React.useState<string | null>(null);
+  if (key !== prevKey) {
+    setPrevKey(key);
+    if (visible) {
+      setText(value ? String(toUnit(value, unit)).replace('.', ',') : '');
+      setU(unit);
+    }
+  }
 
   const save = () => {
     const v = parseKg(text);
-    if (v === undefined) return Alert.alert('Valore non valido', INVALID[u]);
-    onSave(v, u);
+    if (v === undefined) return Alert.alert('Valore non valido', u === 'kg' && isLbs() ? 'Inserisci solo il numero di lbs, es. 175 o 180,5.' : INVALID[u]);
+    // untouched value: keep the stored one, the lbs shown is rounded and would drift the kg on every re-save
+    const untouched = value !== undefined && u === unit && v === toUnit(value, unit);
+    onSave(untouched ? value : fromUnit(v, u), u);
     onClose();
   };
+  const lbs = isLbs();
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
@@ -61,7 +69,7 @@ export function WeightModal({ visible, title, value, unit, fixedUnit, info, onSa
 
           <TextInput
             style={styles.input}
-            placeholder={PLACEHOLDER[u]}
+            placeholder={u === 'kg' && lbs ? 'lbs, es. 175 o 180,5' : PLACEHOLDER[u]}
             placeholderTextColor={UI.muted}
             keyboardType="decimal-pad"
             autoFocus

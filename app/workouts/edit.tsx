@@ -19,7 +19,7 @@ export default function EditWorkoutScreen() {
   return (
     <WorkoutForm
       key={workout.id}
-      screenTitle="Modifica allenamento"
+      screenTitle={workout.kind === 'warmup' ? 'Modifica riscaldamento' : 'Modifica allenamento'}
       initial={workout}
       onSubmit={w => {
         updateWorkout(workout.id, w);

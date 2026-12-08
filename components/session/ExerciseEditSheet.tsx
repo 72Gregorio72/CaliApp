@@ -1,10 +1,12 @@
+import { BandPicker } from '@/components/BandPicker';
 import { Button, Field, Sheet, Txt, onInk } from '@/components/ui/kit';
 import { UI, themed } from '@/constants/theme';
 import { useCustomTheme } from '@/context/CustomThemeContext';
 import type { Exercise } from '@/context/WorkoutContext';
 import type { Block } from '@/lib/blocks';
+import { assistOf, type Bands } from '@/lib/stats';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Alert, Pressable, StyleSheet, Switch, View } from 'react-native';
 
 type Mode = 'none' | Block['type'];
@@ -19,21 +21,24 @@ export function ExerciseEditSheet({ exercise, canLink, block, blockSize, onSave,
   onClose: () => void;
 }) {
   const { primaryColor } = useCustomTheme();
-  const [f, setF] = useState({ name: '', sets: '', reps: '', rest: '', hold: '', linked: false, mode: 'none' as Mode, minutes: '10' });
-  useEffect(() => {
-    if (!exercise) return;
-    setF({
+  const [f, setF] = useState({ name: '', tag: '', sets: '', reps: '', rest: '', hold: '', bands: undefined as Bands | undefined, linked: false, mode: 'none' as Mode, minutes: '10' });
+  // reload only when another exercise is opened (state adjusted during render, no effect)
+  const [openId, setOpenId] = useState<string | undefined>();
+  if (exercise?.id !== openId) {
+    setOpenId(exercise?.id);
+    if (exercise) setF({
       name: exercise.name,
+      tag: exercise.tag ?? '',
       sets: String(exercise.sets),
       reps: String(exercise.reps),
       rest: String(exercise.restSeconds),
       hold: exercise.durationSeconds ? String(exercise.durationSeconds) : '',
+      bands: exercise.bands,
       linked: !!exercise.supersetWithNext,
       mode: block?.type ?? 'none',
       minutes: String(block?.minutes ?? 10),
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- reload only when another exercise is opened
-  }, [exercise?.id]);
+  }
 
   const save = () => {
     const name = f.name.trim();
@@ -42,7 +47,7 @@ export function ExerciseEditSheet({ exercise, canLink, block, blockSize, onSave,
     if (!(sets > 0) || [reps, rest, hold].some(n => !(n >= 0))) return Alert.alert('Valori non validi', 'Serie almeno 1; ripetizioni, recupero e tenuta numeri positivi.');
     if (f.mode !== 'none' && !(minutes > 0)) return Alert.alert('Minuti non validi', 'Indica quanti minuti dura il blocco.');
     onSave(
-      { name, sets, reps, restSeconds: rest, durationSeconds: hold > 0 ? hold : undefined, supersetWithNext: canLink && f.linked },
+      { name, tag: f.tag.trim() || undefined, sets, reps, restSeconds: rest, durationSeconds: hold > 0 ? hold : undefined, bands: assistOf(f.bands) ? f.bands : undefined, supersetWithNext: canLink && f.linked },
       f.mode === 'none' ? undefined : { type: f.mode, minutes },
     );
     onClose();
@@ -57,6 +62,7 @@ export function ExerciseEditSheet({ exercise, canLink, block, blockSize, onSave,
   return (
     <Sheet visible={!!exercise} onClose={onClose} title="Modifica esercizio">
       <Field label="Nome" value={f.name} onChangeText={t => setF(p => ({ ...p, name: t }))} />
+      <Field label="Tag (opzionale)" placeholder="es. trazioni: diventa #trazioni su Telegram" value={f.tag} onChangeText={t => setF(p => ({ ...p, tag: t }))} autoCapitalize="none" autoCorrect={false} />
       <View style={styles.row}>
         {field('sets', 'Serie')}
         {field('reps', 'Ripetizioni', '0 = max')}
@@ -65,6 +71,8 @@ export function ExerciseEditSheet({ exercise, canLink, block, blockSize, onSave,
         {field('rest', 'Recupero (s)')}
         {field('hold', 'Tenuta (s)', 'facoltativa')}
       </View>
+      <Txt v="label">Assistenza elastici consigliata</Txt>
+      <BandPicker value={f.bands} onChange={b => setF(p => ({ ...p, bands: b }))} />
       {canLink ? (
         <View style={styles.switchRow}>
           <Txt v="body">Collega al successivo</Txt>

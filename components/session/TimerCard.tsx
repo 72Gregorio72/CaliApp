@@ -129,7 +129,7 @@ const styles = themed(() => StyleSheet.create({
   segmentBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 9, borderRadius: 999 },
   segmentText: { fontSize: 14, fontWeight: '700' },
   ringArea: { flex: 1, minHeight: 150, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center' },
-  ringWrap: { alignItems: 'center', justifyContent: 'center', minWidth: 140, minHeight: 140 },
+  ringWrap: { alignItems: 'center', justifyContent: 'center' },
   digits: { fontWeight: '800', marginBottom: 2, fontVariant: ['tabular-nums'] },
   buttons: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 16 },
   roundBtn: { width: 48, height: 48, borderRadius: 24, borderWidth: 1, borderColor: '#3a3a3a', alignItems: 'center', justifyContent: 'center' },

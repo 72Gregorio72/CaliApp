@@ -1,6 +1,7 @@
 import { Button, Field, IconButton, Sheet, Txt } from '@/components/ui/kit';
 import { UI, themed } from '@/constants/theme';
 import type { SessionLog, SessionVideo } from '@/lib/stats';
+import { dayLink } from '@/lib/telegram';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as MediaLibrary from 'expo-media-library/legacy';
 import { useVideoPlayer, VideoView } from 'expo-video';
@@ -19,6 +20,8 @@ export function SessionVideos({ session, onChange }: { session: SessionLog; onCh
   const [linking, setLinking] = useState(false);
   const [link, setLink] = useState('');
   const [playing, setPlaying] = useState<string | null>(null);
+  const [tgLink, setTgLink] = useState<string | null>(null);
+  useEffect(() => { dayLink(new Date(session.date)).then(setTgLink).catch(() => {}); }, [session.date]);
 
   const add = (vs: SessionVideo[]) => onChange([...videos, ...vs.filter(v => !videos.some(x => x.uri === v.uri))]);
   const remove = (v: SessionVideo) =>
@@ -59,6 +62,7 @@ export function SessionVideos({ session, onChange }: { session: SessionLog; onCh
           <IconButton icon="close" label="Scollega video" onPress={() => remove(v)} />
         </Pressable>
       ))}
+      {tgLink ? <Button title="Video su Telegram" icon="paper-plane-outline" variant="secondary" small onPress={() => Linking.openURL(tgLink)} /> : null}
       <View style={styles.actions}>
         <Button title="Galleria" icon="images-outline" variant="secondary" small style={{ flex: 1 }} onPress={() => setPicking(true)} />
         <Button title="Google Foto" icon="link-outline" variant="secondary" small style={{ flex: 1 }} onPress={() => setLinking(true)} />
@@ -84,6 +88,7 @@ function GalleryPicker({ visible, day, onClose, onPick }: { visible: boolean; da
   const [denied, setDenied] = useState(false);
   const [sel, setSel] = useState<Record<string, MediaLibrary.Asset>>({});
 
+  const dayStart = new Date(day.getFullYear(), day.getMonth(), day.getDate()).getTime();
   useEffect(() => {
     if (!visible) return;
     let live = true;
@@ -92,7 +97,7 @@ function GalleryPicker({ visible, day, onClose, onPick }: { visible: boolean; da
       if (!live) return;
       setDenied(!granted);
       if (!granted) return;
-      const start = new Date(day.getFullYear(), day.getMonth(), day.getDate());
+      const start = new Date(dayStart);
       const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1);
       const page = await MediaLibrary.getAssetsAsync({
         mediaType: 'video',
@@ -106,7 +111,7 @@ function GalleryPicker({ visible, day, onClose, onPick }: { visible: boolean; da
       if (live) setAssets([]);
     });
     return () => { live = false; };
-  }, [visible, all, day.getTime()]);
+  }, [visible, all, dayStart]);
 
   const close = () => {
     setSel({});
@@ -127,7 +132,7 @@ function GalleryPicker({ visible, day, onClose, onPick }: { visible: boolean; da
         <Button title="Tutti" small variant={all ? 'secondary' : 'ghost'} style={{ flex: 1 }} onPress={() => setAll(true)} />
       </View>
       {denied ? (
-        <Txt v="muted">Serve l'accesso ai video della galleria. Puoi concederlo dalle impostazioni del telefono.</Txt>
+        <Txt v="muted">Serve l&apos;accesso ai video della galleria. Puoi concederlo dalle impostazioni del telefono.</Txt>
       ) : assets && !assets.length ? (
         <Txt v="muted">{all ? 'Nessun video in galleria.' : 'Nessun video registrato in questo giorno. Prova "Tutti".'}</Txt>
       ) : (
@@ -140,7 +145,7 @@ function GalleryPicker({ visible, day, onClose, onPick }: { visible: boolean; da
                 accessibilityRole="checkbox"
                 accessibilityState={{ checked: on }}
                 accessibilityLabel={`Video ${Math.round(a.duration)} secondi`}
-                onPress={() => setSel(p => { const c = { ...p }; on ? delete c[a.id] : (c[a.id] = a); return c; })}
+                onPress={() => setSel(p => { const c = { ...p }; if (on) delete c[a.id]; else c[a.id] = a; return c; })}
                 style={styles.cell}
               >
                 <Image source={{ uri: a.uri }} style={StyleSheet.absoluteFill} />
@@ -164,7 +169,7 @@ function PlayerModal({ uri, onClose }: { uri: string | null; onClose: () => void
       player.replace(uri);
       player.play();
     } else player.pause();
-  }, [uri]);
+  }, [uri, player]);
   return (
     <Modal visible={!!uri} animationType="slide" onRequestClose={onClose}>
       <View style={{ flex: 1, backgroundColor: '#000' }}>

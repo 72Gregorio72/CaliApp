@@ -4,7 +4,8 @@ import { useHistory } from '@/context/HistoryContext';
 import { useWeeklyPlans } from '@/context/WeeklyPlanContext';
 import { e1rm, fmtDay, fmtSets, fmtShort, fmtVal, weightPoints } from '@/lib/stats';
 import { useLocalSearchParams } from 'expo-router';
-import { View } from 'react-native';
+import { useRef, useState, type ComponentRef } from 'react';
+import { ScrollView, View } from 'react-native';
 import { WeightChart } from '@/components/WeightChart';
 
 /** Progress of one exercise, within one plan (planId) or across all history. */
@@ -13,6 +14,8 @@ export default function ExerciseChartScreen() {
   const { sessions } = useHistory();
   const { plans } = useWeeklyPlans();
   const { primaryColor } = useCustomTheme();
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const [focus, setFocus] = useState<{ date: string }>(); // session row tapped: highlighted on the chart
   const plan = plans.find(p => p.id === planId);
   const points = weightPoints(planId ? sessions.filter(s => s.planId === planId) : sessions, exerciseId);
   const name = points.at(-1)?.name ?? 'Esercizio';
@@ -34,7 +37,7 @@ export default function ExerciseChartScreen() {
   const oneRm = unit === 'kg' ? Math.max(0, ...points.filter(p => p.reps > 0).map(p => e1rm(p.kg, p.reps))) : 0;
 
   return (
-    <Screen title={name}>
+    <Screen title={name} scrollRef={scrollRef}>
       <View>
         <Txt v="label">{plan ? `Scheda ${plan.name}` : 'Tutti gli allenamenti'}</Txt>
         <Txt v="h2">{name}</Txt>
@@ -48,9 +51,10 @@ export default function ExerciseChartScreen() {
       <Card>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           <Txt v="h3">{unit === 'kg' ? 'Peso nel tempo' : unit === 'reps' ? 'Ripetizioni nel tempo' : 'Tenuta nel tempo'}</Txt>
-          <Delta from={first.kg} to={last.kg} unit={unit} />
+          <Delta from={first.kg} to={last.kg} unit={unit} assist={last.assist - first.assist} />
         </View>
-        <WeightChart points={points} color={primaryColor} unit={unit} />
+        <WeightChart points={points} color={primaryColor} unit={unit} focus={focus} />
+        {points.some(p => p.bands) ? <Txt v="muted">Elastici: il tratto diventa giallo → arancione → rosso → rosso scuro {"quando aumenti l'assistenza, celeste → verde quando la riduci."}</Txt> : null}
         <Txt v="muted">{`${points.length} allenamenti dal ${fmtShort(first.date)} · il punto grande è il record`}</Txt>
       </Card>
       <Section title="Sessioni">
@@ -59,7 +63,8 @@ export default function ExerciseChartScreen() {
             key={`${p.date}_${i}`}
             title={fmt(p.kg)}
             subtitle={`${fmtDay(p.date)} · ${p.setsDone}×${p.reps}${p.sets ? ` · ${fmtSets(p)}` : ''}`}
-            right={<Delta from={newestFirst[i + 1]?.kg} to={p.kg} unit={unit} />}
+            onPress={() => { setFocus({ date: p.date }); scrollRef.current?.scrollTo({ y: 0, animated: true }); }}
+            right={<Delta from={newestFirst[i + 1]?.kg} to={p.kg} unit={unit} assist={p.assist - (newestFirst[i + 1]?.assist ?? 0)} />}
           />
         ))}
       </Section>

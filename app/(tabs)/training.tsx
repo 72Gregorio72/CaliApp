@@ -1,7 +1,8 @@
-import { Button, Card, Empty, IconButton, Pill, Row, Screen, Txt } from '@/components/ui/kit';
+import { Button, Card, Empty, IconButton, Pill, Row, Screen, Section, Txt } from '@/components/ui/kit';
 import { FREE_WORKOUT_ID } from '@/context/HistoryContext';
 import { useWeeklyPlans } from '@/context/WeeklyPlanContext';
 import { useWorkouts, type Workout } from '@/context/WorkoutContext';
+import { startWorkout } from '@/lib/startWorkout';
 import { router } from 'expo-router';
 import { Alert, View } from 'react-native';
 
@@ -29,7 +30,31 @@ export default function TrainingScreen() {
   };
 
   // exercises keep their ids: same exercise, same history in both workouts
-  const duplicate = (w: Workout) => addWorkout({ title: `${w.title} (copia)`, exercises: w.exercises });
+  const duplicate = (w: Workout) => addWorkout({ title: `${w.title} (copia)`, exercises: w.exercises, kind: w.kind, warmupId: w.warmupId });
+  const warmups = workouts.filter(w => w.kind === 'warmup');
+  const normal = workouts.filter(w => w.kind !== 'warmup');
+
+  const card = (w: Workout) => {
+    const sets = w.exercises.reduce((n, e) => n + (e.sets || 0), 0);
+    return (
+      <Card key={w.id} onPress={() => router.push({ pathname: '/weekly-plans/workout-details', params: { workoutId: w.id } })}>
+        <Txt v="h2">{w.title}</Txt>
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <Pill tone="accent" icon="barbell-outline" text={`${w.exercises.length} esercizi`} />
+          <Pill icon="layers-outline" text={`${sets} serie`} />
+        </View>
+        {w.exercises.length > 0 ? (
+          <Txt v="muted" numberOfLines={2}>{w.exercises.map(e => e.name).join(' · ')}</Txt>
+        ) : null}
+        <View style={{ flexDirection: 'row', gap: 10, marginTop: 4 }}>
+          <Button title="Inizia" icon="play" small style={{ flex: 1 }} onPress={() => startWorkout(w, workouts)} />
+          <IconButton icon="create-outline" label="Modifica" onPress={() => router.push({ pathname: '/workouts/edit', params: { workoutId: w.id } })} />
+          <IconButton icon="copy-outline" label="Duplica" onPress={() => duplicate(w)} />
+          <IconButton icon="trash-outline" tone="danger" label="Elimina" onPress={() => confirmDelete(w.id, w.title)} />
+        </View>
+      </Card>
+    );
+  };
 
   return (
     <Screen
@@ -44,7 +69,7 @@ export default function TrainingScreen() {
         subtitle="Parti da zero e aggiungi gli esercizi mentre ti alleni"
         onPress={() => router.push({ pathname: '/workouts/session', params: { workoutId: FREE_WORKOUT_ID } })}
       />
-      {workouts.length === 0 ? (
+      {normal.length === 0 ? (
         <Empty
           icon="barbell-outline"
           title="Nessun allenamento"
@@ -53,34 +78,15 @@ export default function TrainingScreen() {
           onAction={() => router.push('/workouts/add')}
         />
       ) : (
-        workouts.map(w => {
-          const sets = w.exercises.reduce((n, e) => n + (e.sets || 0), 0);
-          return (
-            <Card key={w.id} onPress={() => router.push({ pathname: '/weekly-plans/workout-details', params: { workoutId: w.id } })}>
-              <Txt v="h2">{w.title}</Txt>
-              <View style={{ flexDirection: 'row', gap: 8 }}>
-                <Pill tone="accent" icon="barbell-outline" text={`${w.exercises.length} esercizi`} />
-                <Pill icon="layers-outline" text={`${sets} serie`} />
-              </View>
-              {w.exercises.length > 0 ? (
-                <Txt v="muted" numberOfLines={2}>{w.exercises.map(e => e.name).join(' · ')}</Txt>
-              ) : null}
-              <View style={{ flexDirection: 'row', gap: 10, marginTop: 4 }}>
-                <Button
-                  title="Inizia"
-                  icon="play"
-                  small
-                  style={{ flex: 1 }}
-                  onPress={() => router.push({ pathname: '/workouts/session', params: { workoutId: w.id } })}
-                />
-                <IconButton icon="create-outline" label="Modifica" onPress={() => router.push({ pathname: '/workouts/edit', params: { workoutId: w.id } })} />
-                <IconButton icon="copy-outline" label="Duplica" onPress={() => duplicate(w)} />
-                <IconButton icon="trash-outline" tone="danger" label="Elimina" onPress={() => confirmDelete(w.id, w.title)} />
-              </View>
-            </Card>
-          );
-        })
+        normal.map(card)
       )}
+      <Section title={`Riscaldamenti · ${warmups.length}`} action="Nuovo" onAction={() => router.push({ pathname: '/workouts/add', params: { kind: 'warmup' } })}>
+        {warmups.length === 0 ? (
+          <Txt v="muted">{"Crea un riscaldamento e collegalo a un allenamento: partirà prima dell'allenamento."}</Txt>
+        ) : (
+          warmups.map(card)
+        )}
+      </Section>
     </Screen>
   );
 }

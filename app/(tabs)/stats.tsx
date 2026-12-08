@@ -6,7 +6,7 @@ import { useCustomTheme } from '@/context/CustomThemeContext';
 import { useHistory } from '@/context/HistoryContext';
 import { useWeeklyPlans } from '@/context/WeeklyPlanContext';
 import { WeightChart } from '@/components/WeightChart';
-import { dayKey, fmtDay, fmtVal, weeklyVolume, type SessionLog } from '@/lib/stats';
+import { dayKey, fmtDay, fmtVal, isLbs, weeklyVolume, type SessionLog } from '@/lib/stats';
 import { router } from 'expo-router';
 import { useRef, useState } from 'react';
 import { FlatList, View } from 'react-native';
@@ -39,8 +39,8 @@ export default function StatsScreen() {
       {weeks.some(w => w.kg) ? (
         <Section title="Volume settimanale">
           <Card>
-            <WeightChart points={weeks} color={primaryColor} unit="kg" />
-            <Txt v="muted">Kg sollevati (serie × ripetizioni × peso) nelle ultime 12 settimane. Gli esercizi a rep o tenuta non contano.</Txt>
+            <WeightChart points={weeks} color={primaryColor} unit="kg" zoomable={false} />
+            <Txt v="muted">{isLbs() ? 'Lbs' : 'Kg'} sollevati (serie × ripetizioni × peso) nelle ultime 12 settimane. Gli esercizi a rep o tenuta non contano.</Txt>
           </Card>
         </Section>
       ) : null}
@@ -98,7 +98,7 @@ function BodyWeightCard() {
         </View>
       </View>
       {/* trend only: the full history is one tap away */}
-      {bodyWeights.length > 1 ? <WeightChart points={bodyWeights.slice(0, 20).reverse()} color={primaryColor} unit="kg" height={180} /> : null}
+      {bodyWeights.length > 1 ? <WeightChart points={[...bodyWeights].reverse()} color={primaryColor} unit="kg" height={180} /> : null}
       <View style={{ flexDirection: 'row', gap: 12 }}>
         <Stat value={fmtVal(Math.min(...kgs))} label="Minimo" />
         <Stat value={fmtVal(Math.max(...kgs))} label="Massimo" />

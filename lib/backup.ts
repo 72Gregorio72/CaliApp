@@ -91,7 +91,7 @@ export async function unifyExercises() {
     const draft = JSON.parse(d);
     const swaps = reKeys(draft.swaps) as Record<string, any> | undefined;
     for (const k in swaps) swaps[k] = { ...swaps[k], id: re(swaps[k].id) };
-    set.push([DRAFT_KEY, JSON.stringify({ ...draft, counters: reKeys(draft.counters), weights: reKeys(draft.weights), setVals: reKeys(draft.setVals), units: reKeys(draft.units), logged: reKeys(draft.logged), swaps })]);
+    set.push([DRAFT_KEY, JSON.stringify({ ...draft, counters: reKeys(draft.counters), weights: reKeys(draft.weights), setVals: reKeys(draft.setVals), bands: reKeys(draft.bands), setBands: reKeys(draft.setBands), units: reKeys(draft.units), logged: reKeys(draft.logged), swaps })]);
   }
   await AsyncStorage.multiSet(set);
 }

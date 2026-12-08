@@ -92,7 +92,7 @@ export default function PlanHistoryScreen() {
                     <Txt numberOfLines={1} style={{ fontWeight: '600' }}>{ex.name}</Txt>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                       <Txt v="muted">{last ? fmtVal(last.kg, last.unit) : `${ex.sets}×${ex.reps} · nessun valore`}</Txt>
-                      {pts.length >= 2 ? <Delta from={first?.kg} to={last?.kg} unit={last?.unit} /> : null}
+                      {pts.length >= 2 ? <Delta from={first?.kg} to={last?.kg} unit={last?.unit} assist={(last?.assist ?? 0) - (first?.assist ?? 0)} /> : null}
                     </View>
                   </View>
                   {pts.length >= 2 ? (

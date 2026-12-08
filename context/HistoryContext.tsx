@@ -1,5 +1,5 @@
 import type { Exercise } from '@/context/WorkoutContext';
-import type { SessionLog, Unit } from '@/lib/stats';
+import type { Bands, SessionLog, Unit } from '@/lib/stats';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useContext, useEffect, useState } from 'react';
 
@@ -10,6 +10,8 @@ export type SessionDraft = {
   counters: Record<string, { currentSet: number; done: boolean }>;
   weights: Record<string, number>;
   setVals?: Record<string, number[]>; // value of each done set (drafts saved before per-set values lack it)
+  bands?: Record<string, Bands>; // band assistance picked now, per exercise
+  setBands?: Record<string, Bands[]>; // band assistance of each done set
   units?: Record<string, Unit>; // missing = kg (drafts saved before units existed)
   logged?: Record<string, true>; // values entered this session: the exercise counts as done even with no set ticked
   swaps?: Record<string, Exercise>; // workout exercise id -> exercise done in its place, this session only
@@ -17,6 +19,7 @@ export type SessionDraft = {
   freeExercises?: Exercise[]; // free workout only: the exercises added during the session
   edits?: Record<string, Partial<Exercise>>; // exercise id -> changes made during the session (saved workout untouched until the end)
   currentId?: string; // exercise on screen when leaving
+  nextWorkoutId?: string; // warm-up session: workout to start when it ends
   // timers when leaving the screen: [ms, running] at time `at`, so a running one can be caught up on resume
   timers?: { at: number; mode: 'countdown' | 'stopwatch'; rest: [number, boolean]; sw: [number, boolean]; block: [number, boolean] };
 };

@@ -1,0 +1,26 @@
+[
+    {
+        "merged": "expo.modules.workoutpip.workout-pip-release-27:/animator/fragment_close_enter.xml",
+        "source": "expo.modules.workoutpip.workout-pip-fragment-1.5.4-10:/animator/fragment_close_enter.xml"
+    },
+    {
+        "merged": "expo.modules.workoutpip.workout-pip-release-27:/animator/fragment_fade_exit.xml",
+        "source": "expo.modules.workoutpip.workout-pip-fragment-1.5.4-10:/animator/fragment_fade_exit.xml"
+    },
+    {
+        "merged": "expo.modules.workoutpip.workout-pip-release-27:/animator/fragment_close_exit.xml",
+        "source": "expo.modules.workoutpip.workout-pip-fragment-1.5.4-10:/animator/fragment_close_exit.xml"
+    },
+    {
+        "merged": "expo.modules.workoutpip.workout-pip-release-27:/animator/fragment_fade_enter.xml",
+        "source": "expo.modules.workoutpip.workout-pip-fragment-1.5.4-10:/animator/fragment_fade_enter.xml"
+    },
+    {
+        "merged": "expo.modules.workoutpip.workout-pip-release-27:/animator/fragment_open_exit.xml",
+        "source": "expo.modules.workoutpip.workout-pip-fragment-1.5.4-10:/animator/fragment_open_exit.xml"
+    },
+    {
+        "merged": "expo.modules.workoutpip.workout-pip-release-27:/animator/fragment_open_enter.xml",
+        "source": "expo.modules.workoutpip.workout-pip-fragment-1.5.4-10:/animator/fragment_open_enter.xml"
+    }
+]

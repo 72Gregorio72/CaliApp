@@ -1,5 +1,5 @@
 import { UI, themed } from '@/constants/theme';
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useRef } from 'react';
 import { StyleSheet, View, TextInput, Pressable, useWindowDimensions, GestureResponderEvent } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Path, Defs, RadialGradient, Stop, Circle } from 'react-native-svg';
@@ -99,10 +99,9 @@ const WHEEL_SVG = (
 );
 
 export function ColorPicker({ value, onChange, presets }: ColorPickerProps) {
-  const [hexInput, setHexInput] = useState(value);
+  const [hexInput, setHexInput] = useState(isValidHex(value) ? value.toUpperCase() : value);
   const [hsl, setHsl] = useState<Hsl>(() => (isValidHex(value) ? hexToHsl(value) : { h: 220, s: 95, l: 50 }));
-  const hslRef = useRef(hsl);
-  hslRef.current = hsl;
+  const [prevValue, setPrevValue] = useState(value);
   const [trackWidth, setTrackWidth] = useState(1);
   const origin = useRef({ x: 0, y: 0 });
   const { width, height } = useWindowDimensions();
@@ -110,13 +109,15 @@ export function ColorPicker({ value, onChange, presets }: ColorPickerProps) {
 
   const current = hslToHex(hsl.h, hsl.s, hsl.l);
 
-  // Sincronizza lo stato HSL quando cambia il valore HEX esterno
-  useEffect(() => {
-    if (!isValidHex(value)) return;
-    setHexInput(value.toUpperCase());
-    // keep the user's hue when the color is gray (hexToHsl would reset it to 0)
-    setHsl(prev => (hslToHex(prev.h, prev.s, prev.l) === value.toUpperCase() ? prev : hexToHsl(value)));
-  }, [value]);
+  // Sincronizza lo stato HSL quando cambia il valore HEX esterno (durante il render, senza effect)
+  if (value !== prevValue) {
+    setPrevValue(value);
+    if (isValidHex(value)) {
+      setHexInput(value.toUpperCase());
+      // keep the user's hue when the color is gray (hexToHsl would reset it to 0)
+      setHsl(prev => (hslToHex(prev.h, prev.s, prev.l) === value.toUpperCase() ? prev : hexToHsl(value)));
+    }
+  }
 
   const handleHexChange = (text: string) => {
     let cleaned = text.toUpperCase();
@@ -159,9 +160,9 @@ export function ColorPicker({ value, onChange, presets }: ColorPickerProps) {
     onResponderRelease: commit,
     onResponderTerminate: commit,
   });
+  // handlers are rebuilt every render, so `current` is the latest rendered color
   function commit() {
-    const { h, s, l } = hslRef.current;
-    onChange(hslToHex(h, s, l));
+    onChange(current);
   }
 
   // Posizione del cursore sulla ruota

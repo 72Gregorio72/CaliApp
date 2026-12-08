@@ -5,7 +5,7 @@ import { WEEK_DAYS, type DayWorkout } from '@/context/WeeklyPlanContext';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
 import { Stack, router } from 'expo-router';
-import { useState, type ReactNode } from 'react';
+import { useState, type ComponentRef, type ReactNode, type Ref } from 'react';
 import {
   KeyboardAvoidingView,
   Modal,
@@ -21,9 +21,9 @@ import {
   type TextProps,
   type ViewStyle,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Polyline } from 'react-native-svg';
-import { dayKey, fmtVal, type Unit } from '@/lib/stats';
+import { assistColor, dayKey, fmtVal, type Unit } from '@/lib/stats';
 
 export type IconName = keyof typeof Ionicons.glyphMap;
 
@@ -66,6 +66,7 @@ export function Screen({
   right,
   tab,
   footer,
+  scrollRef,
   children,
 }: {
   title?: string;
@@ -73,11 +74,15 @@ export function Screen({
   right?: ReactNode;
   tab?: boolean;
   footer?: ReactNode;
+  scrollRef?: Ref<ComponentRef<typeof ScrollView>>;
   children: ReactNode;
 }) {
+  // tab screens sit above the tab bar; stack screens reach the nav bar, so keep their last item/footer above it
+  const insetBottom = useSafeAreaInsets().bottom;
+  const bottom = tab ? 0 : insetBottom;
   const body = (
     <KeyboardAvoidingView style={s.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={tab ? 0 : 90}>
-      <ScrollView contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled" bounces={false} overScrollMode="never">
+      <ScrollView ref={scrollRef} contentContainerStyle={[s.scroll, !footer && { paddingBottom: 24 + bottom }]} keyboardShouldPersistTaps="handled" bounces={false} overScrollMode="never">
         {tab && (title || right) ? (
           <View style={s.header}>
             <View style={s.flex}>
@@ -89,7 +94,7 @@ export function Screen({
         ) : null}
         {children}
       </ScrollView>
-      {footer ? <View style={s.footer}>{footer}</View> : null}
+      {footer ? <View style={[s.footer, { paddingBottom: 24 + bottom }]}>{footer}</View> : null}
     </KeyboardAvoidingView>
   );
   if (!tab) {
@@ -273,9 +278,12 @@ export function Sheet({ visible, onClose, title, children }: { visible: boolean;
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={s.sheet}>
         <View style={s.handle} />
         <Txt v="h2" style={{ marginBottom: 12 }}>{title}</Txt>
-        <ScrollView keyboardShouldPersistTaps="handled" bounces={false} overScrollMode="never" contentContainerStyle={{ gap: 10, paddingBottom: 24 }}>
-          {children}
-        </ScrollView>
+        {/* modals are edge-to-edge: keep the sheet's buttons above the Android nav bar */}
+        <SafeAreaView edges={['bottom']} style={{ flexShrink: 1 }}>
+          <ScrollView keyboardShouldPersistTaps="handled" bounces={false} overScrollMode="never" contentContainerStyle={{ gap: 10, paddingBottom: 24 }}>
+            {children}
+          </ScrollView>
+        </SafeAreaView>
       </KeyboardAvoidingView>
     </Modal>
   );
@@ -359,10 +367,11 @@ export function Sparkline({ values, color }: { values: number[]; color: string }
 }
 
 /** Change between two values: green up, red down, grey flat. */
-export function Delta({ from, to, unit = 'kg' }: { from?: number; to?: number; unit?: Unit }) {
+/** assist: change in band assistance (new - old); a drop with less help takes the assistance color, not red. */
+export function Delta({ from, to, unit = 'kg', assist = 0 }: { from?: number; to?: number; unit?: Unit; assist?: number }) {
   if (from === undefined || to === undefined) return null;
   const d = Math.round((to - from) * 10) / 10;
-  const color = d > 0 ? UI.success : d < 0 ? UI.danger : UI.muted;
+  const color = d > 0 ? UI.success : d < 0 ? (assist < 0 && assistColor(assist)) || UI.danger : UI.muted;
   return (
     <View style={[s.pill, { backgroundColor: `${color}1f` }]}>
       <Ionicons name={d > 0 ? 'trending-up' : d < 0 ? 'trending-down' : 'remove'} size={13} color={color} />

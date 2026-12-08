@@ -6,7 +6,7 @@
     "orientation": "portrait",
     "icon": "./assets/images/app-icon.png",
     "scheme": "gymapp",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.gpicchio.GymApp",
@@ -20,7 +20,10 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.gpicchio.GymApp"
+      "package": "com.gpicchio.GymApp",
+      "permissions": [
+        "android.permission.SCHEDULE_EXACT_ALARM"
+      ]
     },
     "web": {
       "output": "static",
@@ -43,20 +46,24 @@
       "expo-font",
       "expo-web-browser",
       "expo-video",
-      "./modules/workout-pip/app.plugin.js",
       [
-        "expo-camera",
+        "expo-navigation-bar",
         {
-          "cameraPermission": "Consenti a GymApp di accedere alla fotocamera per registrare i tuoi esercizi.",
-          "microphonePermission": "Consenti a GymApp di accedere al microfono per registrare l'audio dei tuoi esercizi.",
-          "recordAudioAndroid": true
+          "enforceContrast": false
         }
       ],
+      "./modules/workout-pip/app.plugin.js",
       [
         "expo-media-library",
         {
           "photosPermission": "Consenti a GymApp di accedere alla galleria per salvare i tuoi video.",
           "savePhotosPermission": "Consenti a GymApp di salvare i video dei tuoi esercizi nella galleria."
+        }
+      ],
+      [
+        "@react-native-google-signin/google-signin",
+        {
+          "iosUrlScheme": "com.googleusercontent.apps.SOSTITUISCI_CON_ID_CLIENT_IOS"
         }
       ]
     ],

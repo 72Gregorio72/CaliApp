@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { setPalette } from '@/constants/theme';
+import { THEMES, isThemeId, setPalette, type ThemeId } from '@/constants/theme';
+import { setLbs as setStatsLbs } from '@/lib/stats';
 import { createContext, useContext, useEffect, useState } from 'react';
 
 type CustomThemeContextType = {
@@ -7,8 +8,15 @@ type CustomThemeContextType = {
   secondaryColor: string;
   setPrimaryColor: (color: string) => Promise<void>;
   setSecondaryColor: (color: string) => Promise<void>;
-  darkMode: boolean;
-  setDarkMode: (dark: boolean) => Promise<void>;
+  theme: ThemeId;
+  setTheme: (t: ThemeId) => Promise<void>;
+  darkMode: boolean; // derived from the theme
+
+  lbs: boolean;
+  setLbs: (lbs: boolean) => Promise<void>;
+  /** Picture-in-Picture window when leaving the app mid-workout (Android). */
+  pip: boolean;
+  setPip: (on: boolean) => Promise<void>;
   isLoading: boolean;
 };
 
@@ -16,7 +24,10 @@ const CustomThemeContext = createContext<CustomThemeContextType | null>(null);
 
 const PRIMARY_KEY = '@gym_app_primary_color';
 const SECONDARY_KEY = '@gym_app_secondary_color';
-const DARK_KEY = '@gym_app_dark_mode';
+const DARK_KEY = '@gym_app_dark_mode'; // legacy, read once to migrate to THEME_KEY
+const THEME_KEY = '@gym_app_theme';
+const LBS_KEY = '@gym_app_lbs';
+const PIP_KEY = '@gym_app_pip';
 
 // Colori di default
 export const DEFAULT_PRIMARY = '#C9F04A'; // Lime
@@ -44,22 +55,27 @@ export const SECONDARY_COLOR_OPTIONS = [
 export function CustomThemeProvider({ children }: { children: React.ReactNode }) {
   const [primaryColor, setPrimaryState] = useState(DEFAULT_PRIMARY);
   const [secondaryColor, setSecondaryState] = useState(DEFAULT_SECONDARY);
-  const [darkMode, setDarkState] = useState(false);
+  const [theme, setThemeState] = useState<ThemeId>('light');
+  const [lbs, setLbsState] = useState(false);
+  const [pip, setPipState] = useState(true);
   const [isLoading, setIsLoading] = useState(true);
-
-  // Carica i colori memorizzati all'avvio
-  useEffect(() => {
-    loadThemeColors();
-  }, []);
 
   const loadThemeColors = async () => {
     try {
       const storedPrimary = await AsyncStorage.getItem(PRIMARY_KEY);
       const storedSecondary = await AsyncStorage.getItem(SECONDARY_KEY);
-      if ((await AsyncStorage.getItem(DARK_KEY)) === '1') {
-        setPalette(true); // before the state change so the remounted screens read the dark palette
-        setDarkState(true);
+      const stored = await AsyncStorage.getItem(THEME_KEY);
+      // older installs only had the dark mode switch
+      const t: ThemeId = isThemeId(stored) ? stored : (await AsyncStorage.getItem(DARK_KEY)) === '1' ? 'dark' : 'light';
+      if (t !== 'light') {
+        setPalette(t); // before the state change so the remounted screens read the new palette
+        setThemeState(t);
       }
+      if ((await AsyncStorage.getItem(LBS_KEY)) === '1') {
+        setStatsLbs(true);
+        setLbsState(true);
+      }
+      if ((await AsyncStorage.getItem(PIP_KEY)) === '0') setPipState(false);
       if (storedPrimary) {
         setPrimaryState(storedPrimary);
       }
@@ -72,6 +88,11 @@ export function CustomThemeProvider({ children }: { children: React.ReactNode })
       setIsLoading(false);
     }
   };
+
+  // Carica i colori memorizzati all'avvio
+  useEffect(() => {
+    loadThemeColors();
+  }, []);
 
   const setPrimaryColor = async (color: string) => {
     try {
@@ -91,13 +112,35 @@ export function CustomThemeProvider({ children }: { children: React.ReactNode })
     }
   };
 
-  const setDarkMode = async (dark: boolean) => {
-    setPalette(dark);
-    setDarkState(dark);
+  /** Switches palette and applies the theme's accents (still editable afterwards in Colori). */
+  const setTheme = async (t: ThemeId) => {
+    setPalette(t);
+    setThemeState(t);
+    setPrimaryState(THEMES[t].primary);
+    setSecondaryState(THEMES[t].secondary);
     try {
-      await AsyncStorage.setItem(DARK_KEY, dark ? '1' : '0');
+      await AsyncStorage.multiSet([[THEME_KEY, t], [PRIMARY_KEY, THEMES[t].primary], [SECONDARY_KEY, THEMES[t].secondary]]);
     } catch (error) {
       console.error('Errore nel salvataggio del tema:', error);
+    }
+  };
+
+  const setLbs = async (on: boolean) => {
+    setStatsLbs(on); // before the state change, like setPalette: app/_layout remounts the screens on it
+    setLbsState(on);
+    try {
+      await AsyncStorage.setItem(LBS_KEY, on ? '1' : '0');
+    } catch (error) {
+      console.error("Errore nel salvataggio dell'unità di peso:", error);
+    }
+  };
+
+  const setPip = async (on: boolean) => {
+    setPipState(on);
+    try {
+      await AsyncStorage.setItem(PIP_KEY, on ? '1' : '0');
+    } catch (error) {
+      console.error('Errore nel salvataggio del player:', error);
     }
   };
 
@@ -108,8 +151,13 @@ export function CustomThemeProvider({ children }: { children: React.ReactNode })
         secondaryColor,
         setPrimaryColor,
         setSecondaryColor,
-        darkMode,
-        setDarkMode,
+        theme,
+        setTheme,
+        darkMode: THEMES[theme].dark,
+        lbs,
+        setLbs,
+        pip,
+        setPip,
         isLoading,
       }}
     >
